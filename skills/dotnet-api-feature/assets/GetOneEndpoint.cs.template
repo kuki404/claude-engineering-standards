@@ -1,0 +1,37 @@
+// Template: single-resource read, optionally HybridCache-backed.
+// Copy into Features/<Feature>/Get<Entity>/Get<Entity>Endpoint.cs and rename.
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
+
+namespace TemplateApp.Api.Features.__Feature__.Get__Entity__;
+
+public static class Get__Entity__Endpoint
+{
+    public static void MapGet__Entity__(this IEndpointRouteBuilder app)
+    {
+        // Explicit `Task<IResult>` return type is required here: the two branches below
+        // return different concrete TypedResults types (NotFound vs Ok<T>), and an inline
+        // lambda passed straight to MapGet can't infer a common type without it.
+        app.MapGet("/{id:guid}", async Task<IResult> (
+                Guid id,
+                AppDbContext db,
+                HybridCache cache,
+                CancellationToken ct) =>
+            {
+                var dto = await cache.GetOrCreateAsync(
+                    $"__entity__:{id}",
+                    async token => await db.__Entities__
+                        .Where(e => e.Id == id)
+                        .Select(e => new __Entity__DetailsDto(e.Id, e.Name))
+                        .FirstOrDefaultAsync(token),
+                    tags: ["__entities__", $"__entity__:{id}"],
+                    cancellationToken: ct);
+
+                return dto is null ? TypedResults.NotFound() : TypedResults.Ok(dto);
+            })
+            .WithName(EndpointNames.Get__Entity__)
+            .Produces<__Entity__DetailsDto>()
+            .Produces(StatusCodes.Status404NotFound);
+    }
+}

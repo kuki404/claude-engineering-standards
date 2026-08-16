@@ -1,0 +1,38 @@
+// Template: delete with row-count check (0 rows = 404, not a silent success) + cache invalidation.
+// Copy into Features/<Feature>/Delete<Entity>/Delete<Entity>Endpoint.cs and rename.
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
+
+namespace TemplateApp.Api.Features.__Feature__.Delete__Entity__;
+
+public static class Delete__Entity__Endpoint
+{
+    public static void MapDelete__Entity__(this IEndpointRouteBuilder app)
+    {
+        // Explicit `Task<IResult>` return type is required: NotFound and NoContent are
+        // different concrete TypedResults types, and an inline MapDelete lambda can't
+        // infer a common type across the two return branches without it.
+        app.MapDelete("/{id:guid}", async Task<IResult> (
+                Guid id,
+                AppDbContext db,
+                HybridCache cache,
+                CancellationToken ct) =>
+            {
+                var rows = await db.__Entities__.Where(e => e.Id == id).ExecuteDeleteAsync(ct);
+
+                if (rows == 0)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                await cache.RemoveByTagAsync($"__entity__:{id}", ct);
+                await cache.RemoveByTagAsync("__entities__", ct);
+
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization("__Entities__Write")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+    }
+}

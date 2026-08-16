@@ -1,0 +1,45 @@
+// Template: paginated list read (keyset pagination, projected DTO, no tracking).
+// Copy into Features/<Feature>/Get<Entities>/Get<Entities>Endpoint.cs and rename.
+
+using Microsoft.EntityFrameworkCore;
+
+namespace TemplateApp.Api.Features.__Feature__.Get__Entities__;
+
+public static class Get__Entities__Endpoint
+{
+    public static void MapGet__Entities__(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/", async (
+                [AsParameters] Get__Entities__Request request,
+                AppDbContext db,
+                CancellationToken ct) =>
+            {
+                var pageSize = Math.Clamp(request.PageSize, 1, 100);
+
+                var query = db.__Entities__.OrderBy(e => e.Id).AsQueryable();
+
+                if (!string.IsNullOrWhiteSpace(request.Name))
+                {
+                    query = query.Where(e => EF.Functions.ILike(e.Name, $"%{request.Name}%"));
+                }
+
+                if (request.Cursor is { } after)
+                {
+                    query = query.Where(e => e.Id > after);
+                }
+
+                var page = await query
+                    .Take(pageSize + 1)
+                    .Select(e => new __Entity__SummaryDto(e.Id, e.Name))
+                    .AsNoTracking()
+                    .ToListAsync(ct);
+
+                var hasNext = page.Count > pageSize;
+                var data = hasNext ? page[..pageSize] : page;
+                var nextCursor = hasNext ? data[^1].Id : (Guid?)null;
+
+                return TypedResults.Ok(new __Entities__PageDto(data, nextCursor));
+            })
+            .Produces<__Entities__PageDto>();
+    }
+}

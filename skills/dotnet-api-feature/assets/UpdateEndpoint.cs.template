@@ -1,0 +1,45 @@
+// Template: set-based conditional update with row-count check + cache invalidation.
+// Copy into Features/<Feature>/Update<Entity>/Update<Entity>Endpoint.cs and rename.
+// Use the tracked-entity variant instead (see dotnet-efcore/references/writes.md)
+// when the update needs interceptors, concurrency tokens, or multi-entity logic.
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
+
+namespace TemplateApp.Api.Features.__Feature__.Update__Entity__;
+
+public static class Update__Entity__Endpoint
+{
+    public static void MapUpdate__Entity__(this IEndpointRouteBuilder app)
+    {
+        // Explicit `Task<IResult>` return type is required: NotFound and NoContent are
+        // different concrete TypedResults types, and an inline MapPut lambda can't infer
+        // a common type across the two return branches without it.
+        app.MapPut("/{id:guid}", async Task<IResult> (
+                Guid id,
+                Update__Entity__Dto request,
+                AppDbContext db,
+                HybridCache cache,
+                CancellationToken ct) =>
+            {
+                var rows = await db.__Entities__
+                    .Where(e => e.Id == id)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(e => e.Name, request.Name), ct);
+
+                if (rows == 0)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                await cache.RemoveByTagAsync($"__entity__:{id}", ct);
+                await cache.RemoveByTagAsync("__entities__", ct);
+
+                return TypedResults.NoContent();
+            })
+            .RequireAuthorization("__Entities__Write")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status404NotFound);
+    }
+}

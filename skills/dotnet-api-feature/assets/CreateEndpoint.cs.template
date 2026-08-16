@@ -1,0 +1,37 @@
+// Template: create + cache invalidation for any list cache tag it affects.
+// Copy into Features/<Feature>/Create<Entity>/Create<Entity>Endpoint.cs and rename.
+
+using Microsoft.Extensions.Caching.Hybrid;
+
+namespace TemplateApp.Api.Features.__Feature__.Create__Entity__;
+
+public static class Create__Entity__Endpoint
+{
+    public static void MapCreate__Entity__(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/", async (
+                Create__Entity__Dto request,
+                AppDbContext db,
+                HybridCache cache,
+                CancellationToken ct) =>
+            {
+                var entity = new __Entity__
+                {
+                    Name = request.Name,
+                };
+
+                db.__Entities__.Add(entity);
+                await db.SaveChangesAsync(ct);
+
+                await cache.RemoveByTagAsync("__entities__", ct);
+
+                return TypedResults.CreatedAtRoute(
+                    new __Entity__DetailsDto(entity.Id, entity.Name),
+                    EndpointNames.Get__Entity__,
+                    new { id = entity.Id });
+            })
+            .RequireAuthorization("__Entities__Write")
+            .Produces<__Entity__DetailsDto>(StatusCodes.Status201Created)
+            .ProducesValidationProblem();
+    }
+}
